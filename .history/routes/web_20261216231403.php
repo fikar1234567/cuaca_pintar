@@ -1,0 +1,27 @@
+<?php
+
+
+use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\OtpController;
+use App\Http\Controllers\AdminController;
+use App\Http\Controllers\DashboardController;
+
+// Halaman utama
+Route::get('/', function () {
+    return redirect('/login');
+});
+
+// Autentikasi login
+Route::get('/login', [LoginController::class, 'showLoginForm'])
+    ->name('login');
+
+Route::post('/login', [LoginController::class, 'login'])
+    ->name('login.proses');
+
+// Verifikasi OTP
+Route::get('/verifikasi-otp', [OtpController::class, 'show'])
+    ->name('otp.form');
+
+Route::post('/verifikasi-otp', [OtpController::class, 'verify'])
+    ->name('otp.verify');

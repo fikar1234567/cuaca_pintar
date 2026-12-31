@@ -1,0 +1,144 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\View\View;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
+
+class UserManagementController extends Controller
+{
+    /**
+     * Menampilkan daftar pengguna.
+     */
+    public function index(Request $request): View
+    {
+        $validated = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'role' => ['nullable', 'in:admin,user'],
+            'status' => ['nullable', 'in:aktif,nonaktif,terkunci'],
+        ]);
+
+        $search = trim($validated['search'] ?? '');
+        $role = $validated['role'] ?? '';
+        $status = $validated['status'] ?? '';
+
+        $query = DB::table('users')
+            ->select([
+                'id',
+                'nama',
+                'email',
+                'role',
+                'status',
+                'created_at',
+            ]);
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('nama', 'LIKE', "%{$search}%")
+                    ->orWhere('email', 'LIKE', "%{$search}%");
+            });
+        }
+
+        if ($role !== '') {
+            $query->where('role', $role);
+        }
+
+        if ($status !== '') {
+            $query->where('status', $status);
+        }
+
+        $users = $query
+            ->orderByDesc('id')
+            ->paginate(10)
+            ->withQueryString();
+
+        $totalUsers = DB::table('users')->count();
+
+        $totalAdmin = DB::table('users')
+            ->where('role', 'admin')
+            ->count();
+
+        $totalUser = DB::table('users')
+            ->where('role', 'user')
+            ->count();
+
+        $totalAktif = DB::table('users')
+            ->where('status', 'aktif')
+            ->count();
+
+        return view('admin.users.index', compact(
+            'users',
+            'search',
+            'role',
+            'status',
+            'totalUsers',
+            'totalAdmin',
+            'totalUser',
+            'totalAktif'
+        ));
+    }
+
+    /**
+     * Menampilkan formulir tambah pengguna.
+     */
+    public function create(): View
+    {
+        return view('admin.users.create');
+    }
+
+    /**
+     * Menyimpan pengguna baru.
+     */
+    public function store(Request $request): RedirectResponse
+    {
+        // Merapikan input sebelum validasi.
+        $request->merge([
+            'nama' => trim((string) $request->input('nama')),
+            'email' => strtolower(trim((string) $request->input('email'))),
+        ]);
+
+        $validated = $request->validate(
+            [
+                'nama' => ['required', 'string', 'max:100'],
+                'email' => ['required', 'string', 'email', 'max:150', 'unique:users,email'],
+                'password' => ['required', 'string', 'min:8', 'confirmed'],
+                'role' => ['required', 'in:admin,user'],
+                'status' => ['required', 'in:aktif,nonaktif,terkunci'],
+            ],
+            [
+                'nama.required' => 'Nama pengguna wajib diisi.',
+                'nama.max' => 'Nama maksimal 100 karakter.',
+                'email.required' => 'Email wajib diisi.',
+                'email.email' => 'Format email tidak valid.',
+                'email.unique' => 'Email tersebut sudah terdaftar.',
+                'password.required' => 'Password wajib diisi.',
+                'password.min' => 'Password minimal 8 karakter.',
+                'password.confirmed' => 'Konfirmasi password tidak cocok.',
+                'role.required' => 'Role pengguna wajib dipilih.',
+                'status.required' => 'Status akun wajib dipilih.',
+            ]
+        );
+
+        // Menyimpan akun baru.
+        DB::table('users')->insert([
+            'nama' => $validated['nama'],
+            'email' => $validated['email'],
+            'password' => Hash::make($validated['password']),
+            'role' => $validated['role'],
+            'status' => $validated['status'],
+            'two_factor_enabled' => 1,
+            'email_verified_at' => null,
+            'session_token_hash' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return redirect()
+            ->route('admin.users.index')
+            ->with('status', 'Pengguna baru berhasil ditambahkan.');
+    }
+}
